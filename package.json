@@ -18,7 +18,9 @@
     "./firebase/web": "./firebase/web.ts",
     "./firebase/native": "./firebase/native.ts",
     "./expo/network": "./expo/network.ts",
-    "./expo/sqlite": "./expo/sqlite.ts"
+    "./expo/sqlite": "./expo/sqlite.ts",
+    "./push": "./push/push.ts",
+    "./push/expo": "./push/expo.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -32,7 +34,9 @@
     "@react-native-firebase/app": ">=26.0.0",
     "@react-native-firebase/auth": ">=26.0.0",
     "expo-network": ">=57.0.0",
-    "expo-sqlite": ">=57.0.0"
+    "expo-sqlite": ">=57.0.0",
+    "@react-native-firebase/messaging": ">=26.0.0",
+    "expo-notifications": ">=57.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -52,16 +56,24 @@
     },
     "expo-sqlite": {
       "optional": true
+    },
+    "expo-notifications": {
+      "optional": true
+    },
+    "@react-native-firebase/messaging": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.2",
     "@react-native-firebase/app": "~26.4.2",
     "@react-native-firebase/auth": "~26.4.2",
+    "@react-native-firebase/messaging": "~26.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.0.0",
     "expo": "^57.0.33",
     "expo-network": "~57.0.3",
+    "expo-notifications": "~57.0.26",
     "expo-sqlite": "~57.0.5",
     "firebase": "^12.19.0",
     "happy-dom": "^21.0.3",

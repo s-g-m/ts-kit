@@ -17,18 +17,20 @@ Librerías para TypeScript (Web y Mobile).
 
 Los módulos opcionales dependen únicamente de `base` (y `firebase/*` también de `auth`):
 
-| Módulo            | Responsabilidad                                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`            | Ciclo de vida de tokens JWT, deduplicación de renovaciones concurrentes, interceptor para `httpcli` y contrato `AuthGateway` de proveedores de identidad. |
-| `hooks`           | Primitivas reactivas agnósticas para React (`useDebounce`, `useInterval`, `useAsync`, `useStorage`).                                                      |
-| `firebase/web`    | `AuthGateway` sobre Firebase Auth para navegador (`createFirebaseWebAuth`).                                                                               |
-| `firebase/native` | `AuthGateway` sobre `@react-native-firebase/auth` (`createFirebaseNativeAuth`).                                                                           |
-| `expo/network`    | Conectividad del dispositivo con `expo-network` (`subscribeOnline`, `useOnline`).                                                                         |
-| `expo/sqlite`     | Contrato `SqliteDatabase` y apertura diferida de almacenes con `expo-sqlite` (`lazyStore`).                                                               |
+| Módulo            | Responsabilidad                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth`            | Ciclo de vida de tokens JWT, deduplicación de renovaciones concurrentes, interceptor para `httpcli` y contrato `AuthGateway` de proveedores de identidad.                                              |
+| `hooks`           | Primitivas reactivas agnósticas para React (`useDebounce`, `useInterval`, `useAsync`, `useStorage`).                                                                                                   |
+| `firebase/web`    | `AuthGateway` sobre Firebase Auth para navegador (`createFirebaseWebAuth`).                                                                                                                            |
+| `firebase/native` | `AuthGateway` sobre `@react-native-firebase/auth` (`createFirebaseNativeAuth`).                                                                                                                        |
+| `expo/network`    | Conectividad del dispositivo con `expo-network` (`subscribeOnline`, `useOnline`).                                                                                                                      |
+| `expo/sqlite`     | Contrato `SqliteDatabase` y apertura diferida de almacenes con `expo-sqlite` (`lazyStore`).                                                                                                            |
+| `push`            | Contrato `PushNotifier` (permiso, token del dispositivo, avisos recibidos y tocados), `pushData` y `MemoryPushNotifier`.                                                                               |
+| `push/expo`       | Notificaciones push con `expo-notifications` y token FCM de `@react-native-firebase/messaging` (`createExpoPushNotifier`): canal Android por defecto, avisos en primer plano y toque que abrió la app. |
 
 Las rutas de importación son `@s-g-m/ts-kit/base/<paquete>` y `@s-g-m/ts-kit/<módulo>`. Ningún módulo de Kit depende de las aplicaciones consumidoras ni conoce conceptos de negocio. `archtest` en cada proyecto consumidor verifica estos límites y prohíbe importar los SDK de proveedor fuera de Kit.
 
-Los SDK de proveedor y de plataforma (`react`, `firebase`, `@react-native-firebase/*`, `expo-network`, `expo-sqlite`) son `peerDependencies` opcionales: la aplicación instala solo los que usa y cada módulo vive en su propia ruta, así la web no arrastra React Native. Kit los instala como dependencias de desarrollo solo para compilar y probar.
+Los SDK de proveedor y de plataforma (`react`, `firebase`, `@react-native-firebase/*`, `expo-network`, `expo-notifications`, `expo-sqlite`) son `peerDependencies` opcionales: la aplicación instala solo los que usa y cada módulo vive en su propia ruta, así la web no arrastra React Native. Kit los instala como dependencias de desarrollo solo para compilar y probar.
 
 ### Consumo desde un checkout local
 
@@ -162,6 +164,8 @@ import { useDebounce, useAsync, useStorage } from "@s-g-m/ts-kit/hooks";
 ### 7. Expo
 
 `useOnline()` devuelve la conectividad (`undefined` hasta la primera lectura); `subscribeOnline(listener)` la notifica fuera de React. `lazyStore(name, open)` abre el archivo `expo-sqlite` y construye el almacén en el primer uso, y reintenta si la apertura falla; los almacenes reciben `SqliteDatabase`, que las pruebas pueden implementar con otro motor. `uuidv7` necesita en React Native un polyfill de `crypto.getRandomValues`, como `react-native-get-random-values`.
+
+`createExpoPushNotifier()` (`@s-g-m/ts-kit/push/expo`) devuelve un `PushNotifier` (`permission`, `requestPermission`, `deviceToken`, `deleteToken`, `onTokenChange`, `onReceive`, `onOpen`); `deviceToken` es el token FCM en ambas plataformas (`@react-native-firebase/messaging`) y `deleteToken` lo invalida (cierre o pérdida de la sesión). Los datos del push se leen igual en iOS y Android (`notificationData`). En código compartido y pruebas usar `PushNotifier` y `MemoryPushNotifier` desde `@s-g-m/ts-kit/push`.
 
 ## Estilo de pruebas
 
