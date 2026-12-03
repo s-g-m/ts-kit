@@ -1,8 +1,51 @@
-import { describe, expect, it, vi } from "vitest";
-import { asAppError, ErrorTypes } from "../base/errs/errs.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asAppError, ErrorLevels, ErrorTypes } from "../base/errs/errs.ts";
 import { HttpClient } from "../base/httpcli/httpcli.ts";
-import { MemoryStorageAdapter } from "../base/storage/storage.ts";
-import { AuthManager, CodeAuthRefreshFailed, decodeJwt } from "./auth.ts";
+import { MemoryKVAdapter } from "../kv/kv.ts";
+import {
+  AuthManager,
+  CodeAuthRefreshFailed,
+  CodeAuthSignInCancelled,
+  CodeAuthSignInFailed,
+  CodeAuthSignInUnavailable,
+  decodeJwt,
+} from "./auth.ts";
+
+const nativeAuth = vi.hoisted(() => ({
+  signInWithCredential: vi.fn(),
+  connectAuthEmulator: vi.fn(),
+}));
+
+const webAuth = vi.hoisted(() => ({
+  signInWithEmailAndPassword: vi.fn(),
+  signInWithPopup: vi.fn(),
+  connectAuthEmulator: vi.fn(),
+}));
+
+vi.mock("firebase/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("firebase/auth")>()),
+  initializeAuth: () => ({ currentUser: null }),
+  connectAuthEmulator: webAuth.connectAuthEmulator,
+  signInWithEmailAndPassword: webAuth.signInWithEmailAndPassword,
+  signInWithPopup: webAuth.signInWithPopup,
+}));
+
+vi.mock("@react-native-firebase/auth", () => ({
+  getAuth: () => ({ currentUser: null }),
+  connectAuthEmulator: nativeAuth.connectAuthEmulator,
+  onAuthStateChanged: vi.fn(() => () => undefined),
+  signInWithCredential: nativeAuth.signInWithCredential,
+  signOut: vi.fn(),
+  GoogleAuthProvider: { credential: (token: string) => ({ providerId: "google.com", token }) },
+  AppleAuthProvider: { credential: (token: string) => ({ providerId: "apple.com", token }) },
+}));
+
+const { FirebaseError } = await import("firebase/app");
+const { createAuthGateway: createWebAuth } = await import("./web.ts");
+const { createAuthGateway: createNativeAuth } = await import("./expo.ts");
+
+const TEST_EMULATOR_URL = "http://localhost:9099";
+const TEST_WEB_OPTIONS = { projectId: "demo", apiKey: "k", authDomain: "demo.firebaseapp.com" };
 
 describe("auth", () => {
   it("decodes valid JWT payloads and rejects malformed tokens", () => {
@@ -16,7 +59,7 @@ describe("auth", () => {
   });
 
   it("stores, notifies and clears authentication state", () => {
-    const storage = new MemoryStorageAdapter();
+    const storage = new MemoryKVAdapter();
     const auth = new AuthManager({ storage });
     const listener = vi.fn();
     const unsubscribe = auth.subscribe(listener);
@@ -41,7 +84,7 @@ describe("auth", () => {
   });
 
   it("deduplicates concurrent token refresh calls", async () => {
-    const storage = new MemoryStorageAdapter();
+    const storage = new MemoryKVAdapter();
     const onRefresh = vi.fn().mockImplementation(async (rToken: string) => {
       await new Promise((resolve) => setTimeout(resolve, 25));
       return {
@@ -71,7 +114,7 @@ describe("auth", () => {
   });
 
   it("classifies refresh failures and clears stored tokens", async () => {
-    const storage = new MemoryStorageAdapter();
+    const storage = new MemoryKVAdapter();
     const auth = new AuthManager({
       storage,
       onRefresh: async () => {
@@ -98,7 +141,7 @@ describe("auth", () => {
   });
 
   it("attaches Authorization Bearer header to HttpClient", async () => {
-    const storage = new MemoryStorageAdapter();
+    const storage = new MemoryKVAdapter();
     const auth = new AuthManager({ storage });
     auth.setTokens({
       accessToken: "valid-secret-token",
@@ -125,6 +168,108 @@ describe("auth", () => {
         }),
       }),
     );
+  });
+});
+
+describe("auth/web", () => {
+  beforeEach(() => {
+    webAuth.signInWithEmailAndPassword.mockReset();
+    webAuth.signInWithPopup.mockReset();
+    webAuth.connectAuthEmulator.mockReset();
+  });
+
+  const tests = [
+    {
+      name: "closed popup",
+      err: new FirebaseError("auth/popup-closed-by-user", "x"),
+      code: CodeAuthSignInCancelled,
+      level: ErrorLevels.Warn,
+    },
+    {
+      name: "replaced popup",
+      err: new FirebaseError("auth/cancelled-popup-request", "x"),
+      code: CodeAuthSignInCancelled,
+      level: ErrorLevels.Warn,
+    },
+    {
+      name: "other provider error",
+      err: new FirebaseError("auth/network-request-failed", "x"),
+      code: CodeAuthSignInFailed,
+      level: ErrorLevels.Error,
+    },
+    {
+      name: "unknown error",
+      err: new Error("x"),
+      code: CodeAuthSignInFailed,
+      level: ErrorLevels.Error,
+    },
+  ];
+  it.each(tests)("classifies sign-in errors: $name", async (test) => {
+    webAuth.signInWithPopup.mockRejectedValueOnce(test.err);
+    const err = await createWebAuth(TEST_WEB_OPTIONS)
+      .signIn("google")
+      .catch((cause: unknown) => cause);
+    expect(asAppError(err)?.code).toBe(test.code);
+    expect(asAppError(err)?.level).toBe(test.level);
+  });
+
+  it("signs in demo accounts by email only with the emulator", async () => {
+    expect(createWebAuth(TEST_WEB_OPTIONS).signInLocal).toBeUndefined();
+
+    const local = createWebAuth({ ...TEST_WEB_OPTIONS, emulatorUrl: TEST_EMULATOR_URL });
+    await local.signInLocal?.("ana@demo.local", "secret");
+    expect(webAuth.signInWithEmailAndPassword).toHaveBeenCalledWith(
+      expect.anything(),
+      "ana@demo.local",
+      "secret",
+    );
+
+    webAuth.signInWithEmailAndPassword.mockRejectedValueOnce(
+      new FirebaseError("auth/wrong-password", "x"),
+    );
+    await expect(local.signInLocal?.("ana@demo.local", "x")).rejects.toMatchObject({
+      code: CodeAuthSignInFailed,
+    });
+  });
+});
+
+describe("auth/expo", () => {
+  beforeEach(() => {
+    nativeAuth.signInWithCredential.mockReset();
+    nativeAuth.connectAuthEmulator.mockReset();
+  });
+
+  it("signs in through the emulator with unsigned provider tokens", async () => {
+    const auth = createNativeAuth({ emulatorUrl: TEST_EMULATOR_URL });
+    await auth.signIn("apple");
+
+    expect(nativeAuth.connectAuthEmulator).toHaveBeenCalledWith(
+      expect.anything(),
+      TEST_EMULATOR_URL,
+    );
+    expect(nativeAuth.signInWithCredential).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        providerId: "apple.com",
+        token: expect.stringContaining("local-apple-user"),
+      }),
+    );
+  });
+
+  it("rejects sign-in without the emulator", async () => {
+    const err = await createNativeAuth()
+      .signIn("google")
+      .catch((cause: unknown) => cause);
+    expect(asAppError(err)?.code).toBe(CodeAuthSignInUnavailable);
+    expect(nativeAuth.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it("classifies SDK failures", async () => {
+    nativeAuth.signInWithCredential.mockRejectedValue(new Error("network"));
+    const err = await createNativeAuth({ emulatorUrl: TEST_EMULATOR_URL })
+      .signIn("google")
+      .catch((cause: unknown) => cause);
+    expect(asAppError(err)?.code).toBe(CodeAuthSignInFailed);
   });
 });
 

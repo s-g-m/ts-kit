@@ -4,7 +4,7 @@ Librerías para TypeScript (Web y Mobile).
 
 ## Organización
 
-`base` agrupa la base común en una única versión y sin dependencias de interfaz visual ni de dominio. Sus paquetes conservan responsabilidades independientes:
+`base` agrupa la base común en una única versión, sin dependencias de interfaz visual, de DOM ni de SDKs externos. Sus paquetes conservan responsabilidades independientes:
 
 | Paquete de `base` | Responsabilidad                                                                                                                                          |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,24 +13,38 @@ Librerías para TypeScript (Web y Mobile).
 | `httpcli`         | Cliente HTTP sobre `fetch` con timeout, interceptores (`bearerInterceptor`) y métricas/trazas automáticas.                                               |
 | `ids`             | Identificadores UUIDv7 (`uuidv7`).                                                                                                                       |
 | `telemetry`       | Funciones de operaciones sobre OpenTelemetry, exportación OTLP/consola y API previa de logs/eventos compatible.                                          |
-| `storage`         | Contrato de persistencia clave-valor (`StorageAdapter`) con adaptadores `LocalStorageAdapter` y `MemoryStorageAdapter`.                                  |
 
-Los módulos opcionales dependen únicamente de `base` (y `firebase/*` también de `auth`):
+Las capacidades opcionales se agrupan por dominio con su contrato común en la raíz y un adaptador por plataforma (`web`, `expo`), dependiendo únicamente de `base`:
 
-| Módulo            | Responsabilidad                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth`            | Ciclo de vida de tokens JWT, deduplicación de renovaciones concurrentes, interceptor para `httpcli` y contrato `AuthGateway` de proveedores de identidad.                                              |
-| `hooks`           | Primitivas reactivas agnósticas para React (`useDebounce`, `useInterval`, `useAsync`, `useStorage`).                                                                                                   |
-| `firebase/web`    | `AuthGateway` sobre Firebase Auth para navegador (`createFirebaseWebAuth`).                                                                                                                            |
-| `firebase/native` | `AuthGateway` sobre `@react-native-firebase/auth` (`createFirebaseNativeAuth`).                                                                                                                        |
-| `expo/network`    | Conectividad del dispositivo con `expo-network` (`subscribeOnline`, `useOnline`).                                                                                                                      |
-| `expo/sqlite`     | Contrato `SqliteDatabase` y apertura diferida de almacenes con `expo-sqlite` (`lazyStore`).                                                                                                            |
-| `push`            | Contrato `PushNotifier` (permiso, token del dispositivo, avisos recibidos y tocados), `pushData` y `MemoryPushNotifier`.                                                                               |
-| `push/expo`       | Notificaciones push con `expo-notifications` y token FCM de `@react-native-firebase/messaging` (`createExpoPushNotifier`): canal Android por defecto, avisos en primer plano y toque que abrió la app. |
+| Módulo         | Responsabilidad                                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`         | Ciclo de vida de tokens JWT, deduplicación de renovaciones concurrentes, interceptor para `httpcli` y contrato `AuthGateway` de proveedores de identidad.                   |
+| `auth/web`     | `AuthGateway` para navegador (`createAuthGateway`, `AuthOptions`).                                                                                                          |
+| `auth/expo`    | `AuthGateway` para móvil (`createAuthGateway`, `AuthOptions`).                                                                                                              |
+| `hooks`        | Primitivas reactivas agnósticas para React (`useDebounce`, `useInterval`, `useAsync`, `useStorage`).                                                                        |
+| `kv`           | Contrato clave-valor pequeño (`KVAdapter`), `TypedKV` y `MemoryKVAdapter`.                                                                                                  |
+| `kv/web`       | `KVAdapter` persistente para navegador con respaldo en memoria (`createKVAdapter`).                                                                                         |
+| `kv/expo`      | `KVAdapter` persistente para móvil (`createKVAdapter`).                                                                                                                     |
+| `image`        | Contrato `PreparedImage` (imagen reducida y miniatura) y `fitWithin` para reducir conservando la proporción.                                                                |
+| `image/web`    | Reducción en el navegador de un archivo elegido a JPEG con miniatura sobre canvas (`prepareImage`).                                                                         |
+| `image/expo`   | Selección de una foto con `expo-image-picker` y reducción a JPEG con miniatura usando `expo-image-manipulator` (`pickImage`).                                               |
+| `network`      | Contrato `NetworkMonitor`, `MemoryNetworkMonitor` y hook `useOnline(monitor)`.                                                                                              |
+| `network/web`  | Conectividad del navegador (`createNetworkMonitor`, `subscribeOnline`, `useOnline`).                                                                                        |
+| `network/expo` | Conectividad del dispositivo (`createNetworkMonitor`, `subscribeOnline`, `useOnline`).                                                                                      |
+| `offline/web`  | App web que abre sin red: `registerOfflineShell` y su service worker (`offline/web-worker`, `startShellWorker`). No tiene contrato raíz: solo existe en web.                |
+| `offline/vite` | Plugin de Vite (`offlineShell`) que emite ese worker con los archivos del build (`shellManifest`); solo para `vite.config`.                                                 |
+| `push`         | Contrato `PushNotifier` (permiso, token del dispositivo, avisos recibidos y tocados), `CodePushUnavailable`, `pushData` y `MemoryPushNotifier`.                             |
+| `push/expo`    | Notificaciones push para móvil (`createPushNotifier`, `PushNotifierOptions`): canal Android por defecto, avisos en primer plano y toque que abrió la app.                   |
+| `push/web`     | Web Push con FCM (`createPushNotifier`, `isPushSupported`) y su service worker (`push/web-worker`, `startPushWorker`).                                                      |
+| `db`           | Contrato asíncrono portable por colección (`CollectionDB`, `DBRecord`, `ListOptions`, `CodeDBUnavailable`, `CodeDBInvalidTransaction`) y `MemoryCollectionDB` para pruebas. |
+| `db/web`       | `CollectionDB` para navegador con apertura diferida (`createCollectionDB`, `CollectionDBOptions`).                                                                          |
+| `db/expo`      | `CollectionDB` para móvil con apertura diferida (`createCollectionDB`, `CollectionDBOptions`).                                                                              |
+| `lock`         | Contrato de bloqueo exclusivo por nombre (`ExclusiveLock`, `LockHandlers`, `CodeLockUnavailable`), `createHandoffLock` y `MemoryExclusiveLock` para pruebas.                |
+| `lock/web`     | `ExclusiveLock` entre pestañas del mismo origen sobre Web Locks (`createExclusiveLock`).                                                                                    |
 
-Las rutas de importación son `@s-g-m/ts-kit/base/<paquete>` y `@s-g-m/ts-kit/<módulo>`. Ningún módulo de Kit depende de las aplicaciones consumidoras ni conoce conceptos de negocio. `archtest` en cada proyecto consumidor verifica estos límites y prohíbe importar los SDK de proveedor fuera de Kit.
+Las rutas de importación son `@s-g-m/ts-kit/base/<paquete>` y `@s-g-m/ts-kit/<módulo>` (o `<módulo>/<plataforma>`). Ningún módulo de Kit depende de las aplicaciones consumidoras ni conoce conceptos de negocio. `archtest` en cada proyecto consumidor verifica estos límites y prohíbe importar los SDK de proveedor fuera de Kit.
 
-Los SDK de proveedor y de plataforma (`react`, `firebase`, `@react-native-firebase/*`, `expo-network`, `expo-notifications`, `expo-sqlite`) son `peerDependencies` opcionales: la aplicación instala solo los que usa y cada módulo vive en su propia ruta, así la web no arrastra React Native. Kit los instala como dependencias de desarrollo solo para compilar y probar.
+Los SDK de proveedor y de plataforma (`react`, `firebase`, `@react-native-firebase/*`, `expo-network`, `expo-notifications`, `expo-sqlite`, `expo-image-picker`, `expo-image-manipulator`) son `peerDependencies` opcionales: la aplicación instala solo los que usa y cada adaptador vive en su propia ruta, así la web no arrastra React Native ni el móvil arrastra APIs de DOM. Kit los instala como dependencias de desarrollo solo para compilar y probar.
 
 ### Consumo desde un checkout local
 
@@ -73,6 +87,8 @@ const client = newClient({
 const items = await client.get<Item[]>("/items", { query: { active: true } });
 await client.post("/items", { name: "New item" });
 ```
+
+Una respuesta no exitosa se lanza como `AppError` con el tipo del status (incluidos `GONE` 410, `PRECONDITION_FAILED` 412, `PRECONDITION_REQUIRED` 428 y `TOO_MANY_REQUESTS` 429). Si el cuerpo es el sobre de error de go-kit (`{ "error": { "code", "message", "details" } }`), el código del servidor pasa a ser el código del `AppError` y `details` conserva solo los detalles internos, así `resolveMessage` resuelve textos por código; con otros cuerpos el código es `CodeHttpClientHttpError`.
 
 ### 4. `telemetry`
 
@@ -141,31 +157,52 @@ const text = resolveMessage(error, {
 
 Busca primero por código de `AppError`, luego por tipo y por último usa `fallback`; un error que no es `AppError` recibe `fallback`.
 
-### `storage`
+### 5. `kv`
 
 ```ts
-import { TypedStorage, LocalStorageAdapter } from "@s-g-m/ts-kit/base/storage";
+import { TypedKV } from "@s-g-m/ts-kit/kv";
+import { createKVAdapter } from "@s-g-m/ts-kit/kv/web";
+// En móvil: import { createKVAdapter } from "@s-g-m/ts-kit/kv/expo";
 
-const storage = new TypedStorage({ adapter: new LocalStorageAdapter(), prefix: "app" });
-storage.set("theme", "dark");
+const kv = new TypedKV({ adapter: createKVAdapter(), prefix: "app" });
+kv.set("theme", "dark");
 ```
 
-### 5. `auth` y `hooks`
+### 6. `auth` y `hooks`
 
 ```ts
 import { AuthManager } from "@s-g-m/ts-kit/auth";
 import { useDebounce, useAsync, useStorage } from "@s-g-m/ts-kit/hooks";
 ```
 
-### 6. Firebase
+### 7. Proveedores de identidad (`auth/web`, `auth/expo`)
 
-`createFirebaseWebAuth({ projectId, apiKey, authDomain, emulatorUrl })` y `createFirebaseNativeAuth({ emulatorUrl })` devuelven un `AuthGateway` (`onUserChanged`, `signIn("google" | "apple")`, `signOut`, `getIdToken`). El SDK persiste y renueva la sesión. `signIn` rechaza con `AUTH_SIGN_IN_CANCELLED` (ventana cerrada por el usuario, nivel `WARN`), `AUTH_SIGN_IN_UNAVAILABLE` o `AUTH_SIGN_IN_FAILED`, con la causa original en `cause`. En nativo, el login de Google y Apple todavía no está integrado: solo funciona con el emulador de Auth, que acepta tokens de proveedor sin firmar (`emulatorCredential`).
+`createAuthGateway({ projectId, apiKey, authDomain, emulatorUrl })` (`@s-g-m/ts-kit/auth/web`) y `createAuthGateway({ emulatorUrl })` (`@s-g-m/ts-kit/auth/expo`) devuelven un `AuthGateway` (`onUserChanged`, `signIn("google" | "apple")`, `signOut`, `getIdToken`). El adaptador persiste y renueva la sesión. `signIn` rechaza con `AUTH_SIGN_IN_CANCELLED` (ventana cerrada por el usuario, nivel `WARN`), `AUTH_SIGN_IN_UNAVAILABLE` o `AUTH_SIGN_IN_FAILED`, con la causa original en `cause`. En nativo, el login de Google y Apple todavía no está integrado: solo funciona con el emulador local de Auth.
 
-### 7. Expo
+### 8. `network`, `push`, `image`, `db`, `lock` y `offline`
 
-`useOnline()` devuelve la conectividad (`undefined` hasta la primera lectura); `subscribeOnline(listener)` la notifica fuera de React. `lazyStore(name, open)` abre el archivo `expo-sqlite` y construye el almacén en el primer uso, y reintenta si la apertura falla; los almacenes reciben `SqliteDatabase`, que las pruebas pueden implementar con otro motor. `uuidv7` necesita en React Native un polyfill de `crypto.getRandomValues`, como `react-native-get-random-values`.
+- **`network`:** `createNetworkMonitor()`, `useOnline()` (`undefined` hasta la primera lectura) y `subscribeOnline(listener)` comparten la misma firma en `@s-g-m/ts-kit/network/web` y `@s-g-m/ts-kit/network/expo`. En código compartido usar `NetworkMonitor` y `MemoryNetworkMonitor` desde `@s-g-m/ts-kit/network`.
+- **`push`:** `createPushNotifier(options?)` (`@s-g-m/ts-kit/push/expo`) devuelve un `PushNotifier` (`permission`, `requestPermission`, `deviceToken`, `deleteToken`, `onTokenChange`, `onReceive`, `onOpen`). En código compartido y pruebas usar `PushNotifier` y `MemoryPushNotifier` desde `@s-g-m/ts-kit/push`.
+  - **Web** (`@s-g-m/ts-kit/push/web`): `createPushNotifier({ projectId, apiKey, appId, messagingSenderId, vapidKey, workerUrl })` implementa el mismo contrato y devuelve `undefined` si el navegador no soporta Web Push o falta un valor. La aplicación sirve en `workerUrl` un script clásico en la raíz del mismo origen que llama a `startPushWorker()` (`@s-g-m/ts-kit/push/web-worker`). Kit lo registra con el alcance propio `/ts-kit-push/`, que no controla páginas, así convive con el worker de `offline/web`, registrado en `/`. Al tocar un aviso entrega los datos a una pestaña que pueda navegar o abre otra; `canOpen` excluye las que no deben moverse. Crearlo antes de que el router lea la URL (consume el toque que abrió la ventana) y llamar a `requestPermission` desde un gesto del usuario; `deviceToken` falla con `PUSH_UNAVAILABLE` sin permiso. Los avisos en primer plano se muestran como notificación del sistema y la rotación del token se comprueba al volver a la pestaña.
+- **`image`:** `prepareImage(file)` (`@s-g-m/ts-kit/image/web`) y `pickImage()` (`@s-g-m/ts-kit/image/expo`) devuelven `PreparedImage` (`@s-g-m/ts-kit/image`) en JPEG con su miniatura.
+- **`db`:** `createCollectionDB({ name, collections })` (`@s-g-m/ts-kit/db/web`) y `createCollectionDB({ name })` (`@s-g-m/ts-kit/db/expo`) implementan el mismo contrato asíncrono `CollectionDB` (`get`, `put`, `delete`, `list`, `count`, `clear`, `transaction`) con apertura diferida y reintento tras fallo; en pruebas usar `MemoryCollectionDB` (`@s-g-m/ts-kit/db`). `list` ordena por clave y admite `{ limit }`. `uuidv7` necesita en React Native un polyfill de `crypto.getRandomValues`, como `react-native-get-random-values`.
+- **`lock`:** `createExclusiveLock()` (`@s-g-m/ts-kit/lock/web`) devuelve un `ExclusiveLock`: `acquire(name, { onAcquired, onBusy, onError })` retorna la función que libera el bloqueo o abandona la fila. El navegador lo libera al cerrar la pestaña y lo recibe la siguiente en espera. Sin Web Locks (contexto no seguro) no se concede y se informa `LOCK_UNAVAILABLE`. `createHandoffLock(lock)` retiene el bloqueo cuando se libera y se vuelve a pedir en la misma tarea (una pantalla reemplaza a otra), para que no lo gane quien espera. En código compartido y pruebas usar `@s-g-m/ts-kit/lock`.
+- **`offline`:** `registerOfflineShell(url)` (`@s-g-m/ts-kit/offline/web`) registra para todo el origen un script que llama a `startShellWorker({ version, files, immutable, bypass })` (`@s-g-m/ts-kit/offline/web-worker`) con los archivos del build. `offlineShell({ fileName, bypass, exclude, bundle })` (`@s-g-m/ts-kit/offline/vite`) calcula ese manifiesto en el build de Vite y emite el script que devuelve `bundle`, que la aplicación empaqueta con su propio Vite (Kit no lo importa, para no cargar dos versiones). Las navegaciones van primero a la red (4 s) y sin ella responden la página precacheada; solo se cachean los archivos del manifiesto, nunca respuestas de la API. Una versión nueva toma el control sin recargar pestañas y conserva los archivos de la anterior.
 
-`createExpoPushNotifier()` (`@s-g-m/ts-kit/push/expo`) devuelve un `PushNotifier` (`permission`, `requestPermission`, `deviceToken`, `deleteToken`, `onTokenChange`, `onReceive`, `onOpen`); `deviceToken` es el token FCM en ambas plataformas (`@react-native-firebase/messaging`) y `deleteToken` lo invalida (cierre o pérdida de la sesión). Los datos del push se leen igual en iOS y Android (`notificationData`). En código compartido y pruebas usar `PushNotifier` y `MemoryPushNotifier` desde `@s-g-m/ts-kit/push`.
+#### Transacciones de `db`
+
+```ts
+await db.transaction(["events", "meta"], async (tx) => {
+  const next = (await tx.get<number>("meta", "next")) ?? 1;
+  await tx.put("events", String(next), event);
+  await tx.put("meta", "next", next + 1);
+});
+```
+
+- Se aplica todo o nada: un rechazo de la función o de cualquier operación (aunque se capture) revierte los cambios. La promesa resuelve solo con los datos confirmados, así los errores de escritura (cuota, disco) llegan al llamador.
+- No se intercalan con otras escrituras, por lo que leer, modificar y escribir es seguro. En `db/web` también entre pestañas; en `db/expo` entre instancias del mismo nombre dentro de la aplicación.
+- Dentro de la función usar solo `tx` (llamar a `db` la bloquea) y no esperar nada ajeno a sus operaciones (red, temporizadores): IndexedDB confirma la transacción en cuanto no tiene solicitudes pendientes.
+- Solo se puede acceder a las colecciones declaradas.
 
 ## Estilo de pruebas
 

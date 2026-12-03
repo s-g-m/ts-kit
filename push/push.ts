@@ -1,3 +1,6 @@
+/** The device cannot get a token: no permission or the platform lacks a required API. */
+export const CodePushUnavailable = "PUSH_UNAVAILABLE";
+
 /** Permission to show notifications: undetermined until the user answers the system prompt. */
 export type PushPermission = "granted" | "denied" | "undetermined";
 

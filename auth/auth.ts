@@ -2,7 +2,7 @@
 
 import { newError } from "../base/errs/errs.ts";
 import { bearerInterceptor, type HttpClient } from "../base/httpcli/httpcli.ts";
-import { type StorageAdapter, TypedStorage } from "../base/storage/storage.ts";
+import { type KVAdapter, TypedKV } from "../kv/kv.ts";
 
 export const CodeAuthInvalidToken = "AUTH_INVALID_TOKEN";
 export const CodeAuthRefreshFailed = "AUTH_REFRESH_FAILED";
@@ -20,7 +20,7 @@ export interface AuthTokens {
 }
 
 export interface AuthConfig {
-  storage?: StorageAdapter;
+  storage?: KVAdapter;
   storageKey?: string;
   refreshThresholdSeconds?: number;
   onRefresh?: (refreshToken: string) => Promise<AuthTokens>;
@@ -29,7 +29,7 @@ export interface AuthConfig {
 export type AuthListener = (tokens: AuthTokens | null) => void;
 
 export class AuthManager {
-  private readonly storage: TypedStorage;
+  private readonly storage: TypedKV;
   private readonly storageKey: string;
   private readonly refreshThreshold: number;
   private readonly onRefreshHandler?: (refreshToken: string) => Promise<AuthTokens>;
@@ -37,7 +37,7 @@ export class AuthManager {
   private readonly listeners = new Set<AuthListener>();
 
   constructor(config?: AuthConfig) {
-    this.storage = new TypedStorage({ adapter: config?.storage, prefix: DEFAULT_AUTH_PREFIX });
+    this.storage = new TypedKV({ adapter: config?.storage, prefix: DEFAULT_AUTH_PREFIX });
     this.storageKey = config?.storageKey ?? DEFAULT_STORAGE_KEY;
     this.refreshThreshold = config?.refreshThresholdSeconds ?? DEFAULT_REFRESH_THRESHOLD_SECONDS;
     this.onRefreshHandler = config?.onRefresh;
@@ -228,6 +228,11 @@ export interface AuthUser {
 export interface AuthGateway {
   onUserChanged(listener: (user: AuthUser | null) => void): () => void;
   signIn(provider: SignInProvider): Promise<void>;
+  /**
+   * Signs in a demo account of the Auth emulator by email and password, to try the app with seeded users.
+   * Only present when the gateway talks to the emulator; deployed environments never expose it.
+   */
+  signInLocal?(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   getIdToken(): Promise<string | null>;
 }

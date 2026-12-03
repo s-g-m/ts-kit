@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppError } from "../base/errs/errs.ts";
-import { defaultStorage, type TypedStorage } from "../base/storage/storage.ts";
+import { defaultKV, type TypedKV } from "../kv/kv.ts";
 
 /**
  * Delays updating the returned value until delayMs has passed without changes.
@@ -100,16 +100,16 @@ export function useAsync<T>(
 export interface UseStorageOptions<T> {
   key: string;
   initialValue: T;
-  storage?: TypedStorage;
+  storage?: TypedKV;
 }
 
 /**
- * Synchronizes a React state value with persistent or in-memory TypedStorage.
+ * Synchronizes a React state value with persistent or in-memory TypedKV.
  */
 export function useStorage<T>(
   options: UseStorageOptions<T>,
 ): [T, (value: T | ((prev: T) => T)) => void] {
-  const { key, initialValue, storage = defaultStorage } = options;
+  const { key, initialValue, storage = defaultKV } = options;
 
   const [storedValue, setStoredValue] = useState<T>(() => {
     const item = storage.get<T>(key);

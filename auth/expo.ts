@@ -8,21 +8,21 @@ import {
   signInWithCredential,
   signOut,
 } from "@react-native-firebase/auth";
+import { newError } from "../base/errs/errs.ts";
 import {
   type AuthGateway,
   CodeAuthSignInFailed,
   CodeAuthSignInUnavailable,
   type SignInProvider,
-} from "../auth/auth.ts";
-import { newError } from "../base/errs/errs.ts";
+} from "./auth.ts";
 
-export interface FirebaseNativeSettings {
-  /** Firebase Auth emulator URL; empty in deployed environments. */
+export interface AuthOptions {
+  /** Local auth emulator URL; empty in deployed environments. */
   emulatorUrl?: string;
 }
 
-/** The Auth emulator accepts unsigned provider tokens, so local sign-in needs no Google or Apple setup. */
-export function emulatorCredential(provider: SignInProvider): AuthCredential {
+/** The local auth emulator accepts unsigned provider tokens, so local sign-in needs no Google or Apple setup. */
+function emulatorCredential(provider: SignInProvider): AuthCredential {
   const claims = JSON.stringify({
     sub: `local-${provider}-user`,
     email: `${provider}.user@example.com`,
@@ -35,13 +35,13 @@ export function emulatorCredential(provider: SignInProvider): AuthCredential {
 }
 
 /**
- * Firebase Auth with native persistence: the session stays open until the user signs out.
- * Native Google and Apple sign-in are not integrated yet, so only the Auth emulator can sign in.
+ * Native AuthGateway with device session persistence until the user signs out.
+ * Native Google and Apple sign-in are not integrated yet, so only the local emulator can sign in.
  */
-export function createFirebaseNativeAuth(settings: FirebaseNativeSettings = {}): AuthGateway {
+export function createAuthGateway(options: AuthOptions = {}): AuthGateway {
   const auth = getAuth();
-  if (settings.emulatorUrl) {
-    connectAuthEmulator(auth, settings.emulatorUrl);
+  if (options.emulatorUrl) {
+    connectAuthEmulator(auth, options.emulatorUrl);
   }
 
   return {
@@ -50,7 +50,7 @@ export function createFirebaseNativeAuth(settings: FirebaseNativeSettings = {}):
         listener(user ? { uid: user.uid, displayName: user.displayName } : null),
       ),
     signIn: async (provider) => {
-      if (!settings.emulatorUrl) {
+      if (!options.emulatorUrl) {
         throw newError(
           CodeAuthSignInUnavailable,
           "native Google and Apple sign-in are only available with the Auth emulator",
@@ -59,7 +59,7 @@ export function createFirebaseNativeAuth(settings: FirebaseNativeSettings = {}):
       try {
         await signInWithCredential(auth, emulatorCredential(provider));
       } catch (err) {
-        const appError = newError(CodeAuthSignInFailed, "signing in with Firebase");
+        const appError = newError(CodeAuthSignInFailed, "signing in with identity provider");
         appError.wrap(err);
         throw appError;
       }

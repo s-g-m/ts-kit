@@ -25,12 +25,13 @@ import {
 import { Platform } from "react-native";
 import { type PushData, type PushNotifier, type PushPermission, pushData } from "./push.ts";
 
-/** Android channel of the pushes without their own channel. */
-export const DEFAULT_CHANNEL_ID = "default";
+const DEFAULT_CHANNEL_ID = "default";
 
-export function toPermission(
-  status: Pick<NotificationPermissionsStatus, "status">,
-): PushPermission {
+export interface PushNotifierOptions {
+  channelName?: string;
+}
+
+function toPermission(status: Pick<NotificationPermissionsStatus, "status">): PushPermission {
   switch (status.status) {
     case "granted":
       return "granted";
@@ -42,11 +43,9 @@ export function toPermission(
 }
 
 /**
- * Data of a notification on both platforms. For remote pushes expo-notifications fills `content.data` only from
- * the Expo service format (`body` key on iOS), while FCM puts the data at the root of the iOS payload and in the
- * Android remote message; local notifications keep it in `content.data`.
+ * Extracts normalized data from a notification across platforms and delivery modes.
  */
-export function notificationData(notification: Pick<Notification, "request">): PushData {
+function notificationData(notification: Pick<Notification, "request">): PushData {
   const { content, trigger } = notification.request;
   const remote = trigger && "type" in trigger && trigger.type === "push" ? trigger : undefined;
   return {
@@ -56,8 +55,7 @@ export function notificationData(notification: Pick<Notification, "request">): P
   };
 }
 
-/** FCM registration token on both platforms (iOS maps its APNs token through Firebase). */
-async function fcmToken(): Promise<string> {
+async function deviceToken(): Promise<string> {
   const messaging = getMessaging();
   if (!isDeviceRegisteredForRemoteMessages(messaging)) {
     await registerDeviceForRemoteMessages(messaging);
@@ -65,11 +63,6 @@ async function fcmToken(): Promise<string> {
   return getToken(messaging);
 }
 
-/**
- * On Android the messaging service of @react-native-firebase takes the FCM messages before the one of
- * expo-notifications, so a push received in the foreground is shown again as a local notification: it goes
- * through the expo handler (banner, received and tapped listeners) like any other.
- */
 async function presentForeground(message: RemoteMessage): Promise<void> {
   const { title, body } = message.notification ?? {};
   if (!title && !body) {
@@ -82,11 +75,10 @@ async function presentForeground(message: RemoteMessage): Promise<void> {
 }
 
 /**
- * Expo PushNotifier: the FCM token comes from @react-native-firebase/messaging; expo-notifications shows pushes in
- * the foreground, creates the default Android channel, asks the permission and reports taps, including the one
- * that launched the app.
+ * Native PushNotifier: handles permissions, device push token lifecycle, foreground presentation,
+ * default Android channel setup, and notification receive/open events.
  */
-export function createExpoPushNotifier(options: { channelName?: string } = {}): PushNotifier {
+export function createPushNotifier(options: PushNotifierOptions = {}): PushNotifier {
   setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -113,7 +105,7 @@ export function createExpoPushNotifier(options: { channelName?: string } = {}): 
       }
       return toPermission(await requestPermissionsAsync());
     },
-    deviceToken: fcmToken,
+    deviceToken,
     deleteToken: () => deleteToken(getMessaging()),
     onTokenChange: (listener) => onTokenRefresh(getMessaging(), listener),
     onReceive: (listener) => {

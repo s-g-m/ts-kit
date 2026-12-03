@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStorageAdapter, TypedStorage } from "../base/storage/storage.ts";
+import { MemoryKVAdapter, TypedKV } from "../kv/kv.ts";
 import { useAsync, useDebounce, useInterval, useStorage } from "./hooks.ts";
 
 describe("hooks", () => {
@@ -81,9 +81,9 @@ describe("hooks", () => {
     expect(errResult.current.error).toEqual(error);
   });
 
-  it("synchronizes state with TypedStorage", () => {
-    const memoryAdapter = new MemoryStorageAdapter();
-    const storage = new TypedStorage({ adapter: memoryAdapter });
+  it("synchronizes state with TypedKV", () => {
+    const memoryAdapter = new MemoryKVAdapter();
+    const storage = new TypedKV({ adapter: memoryAdapter });
 
     const { result } = renderHook(() =>
       useStorage({ key: "theme", initialValue: "dark", storage }),
